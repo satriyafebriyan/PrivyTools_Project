@@ -471,7 +471,7 @@ class _WordToPdfScreenState extends State<WordToPdfScreen> {
                                 WordToPdfEngine.cloud =>
                                   'Dokumen kompleks disarankan memakai ConvertAPI (akurasi 98–100% mirip Microsoft Word, wajib online). Default dibatasi ${_preferences.dailyDefaultLimit}x/hari atau tanpa batas jika memakai API Token pribadi di Pengaturan.',
                                 WordToPdfEngine.local =>
-                                  'Mengonversi dokumen .docx langsung di perangkat Anda secara 100% offline tanpa internet dan tanpa batas kuota.',
+                                  'Mengonversi dokumen .docx langsung di perangkat Anda 100% offline tanpa internet & tanpa batas kuota (mendukung tabel merge, warna, border, dan gambar di Android).',
                               },
                               style:
                                   textTheme.bodyMedium?.copyWith(fontSize: 13.5),
@@ -484,7 +484,7 @@ class _WordToPdfScreenState extends State<WordToPdfScreen> {
                                 WordToPdfEngine.cloud =>
                                   'Mempertahankan tabel merge rumit, grafik, equation, margin, header/footer, dan font secara presisi.',
                                 WordToPdfEngine.local =>
-                                  'Cocok untuk dokumen teks & tabel sederhana saat offline. Layout Word kompleks (header/footer, SmartArt, grafik, equation) disederhanakan.',
+                                  'Cocok untuk dokumen teks, tabel, dan gambar secara offline. Untuk layout Word yang sangat rumit (equation/chart/multi-kolom kompleks), gunakan Ultra HD (ConvertAPI).',
                               },
                               style: textTheme.bodySmall?.copyWith(
                                 color: palette.textSecondary,
@@ -692,7 +692,9 @@ class _WordToPdfScreenState extends State<WordToPdfScreen> {
                     : StatusBannerTone.info,
                 message: inspection.isComplexDocument
                     ? 'Dokumen terdeteksi kompleks (tabel/header/grafik). Disarankan pakai Ultra HD — ConvertAPI (98–100%, online) untuk hasil paling mirip Word.'
-                    : 'Dokumen tergolong tidak kompleks. Gunakan Standar HD — Gotenberg (90–95%, tanpa batas) atau Lokal (offline) agar kuota ConvertAPI tetap hemat.',
+                    : (_wordToPdfService.hasGotenbergConfigured
+                        ? 'Dokumen tergolong tidak kompleks. Gunakan Standar HD — Gotenberg (90–95%, tanpa batas) atau Mode Lokal (offline) agar kuota ConvertAPI tetap hemat.'
+                        : 'Dokumen tergolong tidak kompleks. Gunakan Mode Lokal (Offline, Tanpa Batas) agar kuota ConvertAPI (${_preferences.dailyDefaultLimit}×/hari) tetap hemat.'),
               ),
             ],
             const SizedBox(height: 14),
@@ -753,20 +755,22 @@ class _WordToPdfScreenState extends State<WordToPdfScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            _EngineOptionTile(
-              title: 'Standar HD (Gotenberg)',
-              badge: 'Online • Akurasi 90–95% • Tanpa Batas',
-              subtitle:
-                  'Cocok untuk dokumen tidak terlalu kompleks. Bisa dipakai terus-menerus tanpa batas harian.',
-              icon: Icons.cloud_done_outlined,
-              isSelected: _engine == WordToPdfEngine.gotenberg,
-              enabled: !_isConverting,
-              onTap: () => setState(() {
-                _engine = WordToPdfEngine.gotenberg;
-                _errorMessage = null;
-              }),
-            ),
-            const SizedBox(height: 10),
+            if (_wordToPdfService.hasGotenbergConfigured) ...[
+              _EngineOptionTile(
+                title: 'Standar HD (Gotenberg)',
+                badge: 'Online • Akurasi 90–95% • Tanpa Batas',
+                subtitle:
+                    'Cocok untuk dokumen tidak terlalu kompleks. Bisa dipakai terus-menerus tanpa batas harian.',
+                icon: Icons.cloud_done_outlined,
+                isSelected: _engine == WordToPdfEngine.gotenberg,
+                enabled: !_isConverting,
+                onTap: () => setState(() {
+                  _engine = WordToPdfEngine.gotenberg;
+                  _errorMessage = null;
+                }),
+              ),
+              const SizedBox(height: 10),
+            ],
             _EngineOptionTile(
               title: 'Ultra HD (ConvertAPI)',
               badge: hasPersonalKey
@@ -789,7 +793,7 @@ class _WordToPdfScreenState extends State<WordToPdfScreen> {
               title: 'Lokal (Offline)',
               badge: '100% Offline • Tanpa Batas',
               subtitle:
-                  'Diproses langsung di HP tanpa internet & tanpa kuota. Cocok untuk dokumen teks sederhana.',
+                  'Diproses langsung di HP tanpa internet & tanpa kuota. Mendukung tabel merge, warna, border, dan gambar.',
               icon: Icons.offline_bolt_outlined,
               isSelected: _engine == WordToPdfEngine.local,
               enabled: !_isConverting,
@@ -798,38 +802,42 @@ class _WordToPdfScreenState extends State<WordToPdfScreen> {
                 _errorMessage = null;
               }),
             ),
-            if (_engine == WordToPdfEngine.gotenberg &&
-                !_wordToPdfService.hasGotenbergConfigured) ...[
-              const SizedBox(height: 12),
-              const StatusBanner(
-                tone: StatusBannerTone.info,
-                message:
-                    'Layanan Standar HD (Gotenberg) sedang disiapkan. Sementara ini gunakan Ultra HD (ConvertAPI) atau Mode Lokal (Offline).',
-              ),
-            ],
             if (_engine == WordToPdfEngine.cloud && isDailyLimitReached) ...[
               const SizedBox(height: 12),
               StatusBanner(
                 tone: StatusBannerTone.warning,
                 title: 'Kuota Harian API Default Habis (0/$limit)',
-                message:
-                    'Kuota ConvertAPI default akan reset besok. Gunakan Standar HD (Gotenberg) / Mode Lokal yang tanpa batas, atau masukkan API Token ConvertAPI pribadi Anda di Pengaturan.',
+                message: _wordToPdfService.hasGotenbergConfigured
+                    ? 'Kuota ConvertAPI default akan reset besok. Gunakan Standar HD (Gotenberg) / Mode Lokal yang tanpa batas, atau masukkan API Token ConvertAPI pribadi Anda di Pengaturan.'
+                    : 'Kuota ConvertAPI default akan reset besok. Gunakan Mode Lokal (Offline, Tanpa Batas) atau masukkan API Token ConvertAPI pribadi Anda di Pengaturan.',
               ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: _isConverting
-                        ? null
-                        : () => setState(() {
-                              _engine = WordToPdfEngine.gotenberg;
-                              _errorMessage = null;
-                            }),
-                    icon: const Icon(Icons.cloud_done_outlined, size: 16),
-                    label: const Text('Pakai Gotenberg'),
-                  ),
+                  if (_wordToPdfService.hasGotenbergConfigured)
+                    OutlinedButton.icon(
+                      onPressed: _isConverting
+                          ? null
+                          : () => setState(() {
+                                _engine = WordToPdfEngine.gotenberg;
+                                _errorMessage = null;
+                              }),
+                      icon: const Icon(Icons.cloud_done_outlined, size: 16),
+                      label: const Text('Pakai Gotenberg'),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: _isConverting
+                          ? null
+                          : () => setState(() {
+                                _engine = WordToPdfEngine.local;
+                                _errorMessage = null;
+                              }),
+                      icon: const Icon(Icons.offline_bolt_outlined, size: 16),
+                      label: const Text('Pakai Mode Lokal'),
+                    ),
                   OutlinedButton.icon(
                     onPressed: _isConverting ? null : _openSettings,
                     icon: const Icon(Icons.vpn_key_outlined, size: 16),

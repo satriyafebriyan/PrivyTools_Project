@@ -1,0 +1,15 @@
+name = "privytools-pdf"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+DAILY_LIMIT_PER_USER = "3"
+GLOBAL_DAILY_LIMIT = "25"
+CONVERTAPI_MAX_FILE_MB = "8"
+QUOTA_TZ_OFFSET_HOURS = "7"
+
+# Setelah menjalankan: npx wrangler kv namespace create PRIVYTOOLS_QUOTA
+# Hapus tanda # di 3 baris bawah ini dan ganti PASTE_KV_ID_HERE dengan id yang muncul:
+# [[kv_namespaces]]
+# binding = "QUOTA_KV"
+# id = "PASTE_KV_ID_HERE"

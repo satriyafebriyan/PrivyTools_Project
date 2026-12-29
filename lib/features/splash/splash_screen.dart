@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
 
-/// Branded launch loading screen consistent with the Main Menu theme
-/// before transitioning to `/home`.
+/// Branded launch loading screen displaying the new app icon and
+/// "PrivyTools by Satriya Febriyan" dead-center before opening Home.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
@@ -40,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen>
       parent: _controller,
       curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
     );
-    _scaleIn = Tween<double>(begin: 0.90, end: 1.0).animate(
+    _scaleIn = Tween<double>(begin: 0.88, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.0, 0.50, curve: Curves.easeOutBack),
@@ -93,134 +93,120 @@ class _SplashScreenState extends State<SplashScreen>
           ),
         ),
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-            child: FadeTransition(
-              opacity: _fadeIn,
-              child: Column(
-                children: [
-                  const Spacer(flex: 3),
-                  ScaleTransition(
-                    scale: _scaleIn,
-                    child: Container(
-                      width: 82,
-                      height: 82,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            palette.primary,
-                            palette.secondary,
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: palette.primary.withValues(
-                              alpha: isDark ? 0.35 : 0.22,
-                            ),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.verified_user_rounded,
-                        color: Colors.white,
-                        size: 42,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  Text(
-                    AppConstants.appName,
-                    textAlign: TextAlign.center,
-                    style: textTheme.headlineMedium?.copyWith(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    AppConstants.appCreator,
-                    textAlign: TextAlign.center,
-                    style: textTheme.titleSmall?.copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                      color: palette.secondary,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.surfaceElevated.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Row(
+          child: FadeTransition(
+            opacity: _fadeIn,
+            child: Stack(
+              children: [
+                // Dead-center brand block: Icon -> PrivyTools by Satriya Febriyan
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.verified_user_outlined,
-                          size: 13,
-                          color: palette.primary,
+                        ScaleTransition(
+                          scale: _scaleIn,
+                          child: Container(
+                            width: 104,
+                            height: 104,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(26),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: palette.primary.withValues(
+                                    alpha: isDark ? 0.35 : 0.18,
+                                  ),
+                                  blurRadius: 26,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(26),
+                              child: Image.asset(
+                                'assets/icons/app_icon.png',
+                                width: 104,
+                                height: 104,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  color: palette.primary,
+                                  child: const Icon(
+                                    Icons.verified_user_rounded,
+                                    color: Colors.white,
+                                    size: 48,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(height: 20),
                         Text(
-                          'Offline & Secure',
-                          style: TextStyle(
-                            fontSize: 11.5,
+                          AppConstants.appName,
+                          textAlign: TextAlign.center,
+                          style: textTheme.headlineMedium?.copyWith(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          AppConstants.appCreator,
+                          textAlign: TextAlign.center,
+                          style: textTheme.titleSmall?.copyWith(
+                            fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: palette.textSecondary,
+                            letterSpacing: 0.2,
+                            color: palette.secondary,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const Spacer(flex: 3),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 220),
-                    child: AnimatedBuilder(
-                      animation: _progress,
-                      builder: (context, _) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: LinearProgressIndicator(
-                                value: _progress.value,
-                                minHeight: 5,
-                                backgroundColor: palette.surfaceElevated,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  palette.primary,
+                ),
+
+                // Subtle loading bar anchored cleanly at the bottom
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 0, 32, 34),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 210),
+                      child: AnimatedBuilder(
+                        animation: _progress,
+                        builder: (context, _) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: _progress.value,
+                                  minHeight: 5,
+                                  backgroundColor: palette.surfaceElevated,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    palette.primary,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Memuat aplikasi...',
-                              style: textTheme.bodySmall?.copyWith(
-                                fontSize: 12,
-                                color: palette.textSecondary,
+                              const SizedBox(height: 10),
+                              Text(
+                                'Memuat aplikasi...',
+                                style: textTheme.bodySmall?.copyWith(
+                                  fontSize: 12,
+                                  color: palette.textSecondary,
+                                ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:web/web.dart' as web;
 
+import '../../features/history/history_service.dart';
 import 'local_file_service.dart';
 
 LocalFileService createPlatformLocalFileService() =>
@@ -21,13 +22,24 @@ class WebLocalFileService extends BaseLocalFileService {
     required Uint8List bytes,
     required String mimeType,
   }) async {
-    return SavedOutputFile(
+    final output = SavedOutputFile(
       fileName: fileName,
       bytes: bytes,
       mimeType: mimeType,
       locationLabel: 'Ready in browser memory (use Open or Download)',
       localPath: null,
     );
+
+    try {
+      await HistoryService.instance.recordFromSavedOutput(
+        subfolder: subfolder,
+        output: output,
+      );
+    } catch (_) {
+      // Best-effort history logging.
+    }
+
+    return output;
   }
 
   @override

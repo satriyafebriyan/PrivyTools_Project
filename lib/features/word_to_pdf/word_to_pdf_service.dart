@@ -9,7 +9,9 @@ import 'package:xml/xml.dart';
 
 import '../../core/services/local_file_service.dart';
 import '../../core/utils/file_formatters.dart';
+import 'android_html_pdf_renderer.dart';
 import 'convertapi_client.dart';
+import 'docx_html_builder.dart';
 import 'gotenberg_client.dart';
 import 'word_to_pdf_preferences.dart';
 
@@ -125,13 +127,16 @@ class WordToPdfService {
     ConvertApiClient? convertApiClient,
     GotenbergClient? gotenbergClient,
     WordToPdfPreferences? preferences,
+    HtmlToPdfRenderer? htmlToPdfRenderer,
     this._defaultConvertApiTokenOverride,
     this._defaultGotenbergUrlOverride,
     this._defaultProxyUrlOverride,
     this._defaultProxyAppKeyOverride,
   })  : _convertApiClient = convertApiClient ?? ConvertApiClient.platform(),
         _gotenbergClient = gotenbergClient ?? GotenbergClient.platform(),
-        _preferences = preferences ?? WordToPdfPreferences.instance;
+        _preferences = preferences ?? WordToPdfPreferences.instance,
+        _htmlToPdfRenderer =
+            htmlToPdfRenderer ?? HtmlToPdfRenderer.platform();
 
   /// Passed securely at build/run time via `--dart-define-from-file=env.local.json`.
   /// Never hardcode secret API tokens in source code.
@@ -165,6 +170,7 @@ class WordToPdfService {
   final ConvertApiClient _convertApiClient;
   final GotenbergClient _gotenbergClient;
   final WordToPdfPreferences _preferences;
+  final HtmlToPdfRenderer _htmlToPdfRenderer;
   final String? _defaultConvertApiTokenOverride;
   final String? _defaultGotenbergUrlOverride;
   final String? _defaultProxyUrlOverride;
@@ -187,8 +193,9 @@ class WordToPdfService {
       (_defaultProxyAppKeyOverride ?? defaultProxyAppKey).trim();
 
   bool get hasGotenbergConfigured =>
-      _effectiveDefaultProxyUrl.isNotEmpty ||
-      _effectiveDefaultGotenbergUrl.isNotEmpty;
+      _effectiveDefaultGotenbergUrl.isNotEmpty ||
+      (_effectiveDefaultProxyUrl.isNotEmpty &&
+          !_effectiveDefaultProxyUrl.toLowerCase().contains('.workers.dev'));
 
   bool get hasDefaultConvertApiConfigured =>
       _effectiveDefaultProxyUrl.isNotEmpty ||
@@ -476,6 +483,67 @@ class WordToPdfService {
       throw const FormatException(
         'The DOCX document does not contain a readable document body.',
       );
+    }
+
+    // Prefer Android native WebView HTML+CSS -> PdfDocument rendering when
+    // available so merged tables (colspan/rowspan), borders, shading, Unicode,
+    // and embedded images look much cleaner offline.
+    checkCancelled();
+    onProgress?.call('Menyusun tata letak dokumen secara lokal...', 0.30);
+    try {
+      final htmlDoc = DocxHtmlBuilder.build(
+        docxBytes: docx.bytes,
+        fallbackPageWidthPt: pagePreset.format.width,
+        fallbackPageHeightPt: pagePreset.format.height,
+      );
+      checkCancelled();
+      onProgress?.call('Merender PDF lokal beresolusi tinggi...', 0.65);
+      final webViewPdf = await _htmlToPdfRenderer.renderHtmlToPdf(
+        html: htmlDoc.html,
+        pageWidthPt: htmlDoc.pageWidthPt,
+        pageHeightPt: htmlDoc.pageHeightPt,
+      );
+      checkCancelled();
+
+      if (webViewPdf != null &&
+          webViewPdf.length >= 5 &&
+          utf8.decode(webViewPdf.sublist(0, 5), allowMalformed: true) ==
+              '%PDF-') {
+        onProgress?.call('Saving PDF file...', 0.92);
+        final baseName =
+            (customFileName != null && customFileName.trim().isNotEmpty)
+                ? sanitizeFileNameStem(
+                    customFileName.trim(),
+                    fallback: 'privytools_doc',
+                  )
+                : sanitizeFileNameStem(docx.name, fallback: 'document');
+        final outputFileName = buildOutputFileName(
+          originalName: baseName,
+          suffix: 'pdf',
+          extension: 'pdf',
+        );
+        final savedFile = await _fileService.saveOutput(
+          subfolder: 'PDF',
+          fileName: outputFileName,
+          bytes: webViewPdf,
+          mimeType: 'application/pdf',
+        );
+        onProgress?.call('Completed', 1.0);
+        return WordToPdfResult(
+          outputFile: savedFile,
+          pageCount: math.max(1, _estimatePdfPageCount(webViewPdf)),
+          paragraphCount: htmlDoc.paragraphCount,
+          tableCount: htmlDoc.tableCount,
+          embeddedImageCount: htmlDoc.renderedImageCount,
+          warnings: htmlDoc.warnings,
+          usedCloud: false,
+          engineUsed: WordToPdfEngine.local,
+        );
+      }
+    } on WordToPdfCancelledException {
+      rethrow;
+    } catch (_) {
+      // Gracefully fall back to pure-Dart PDF widget engine below.
     }
 
     checkCancelled();

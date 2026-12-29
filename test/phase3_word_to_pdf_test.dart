@@ -11,7 +11,9 @@ import 'package:privytools/core/services/local_file_service.dart';
 import 'package:privytools/core/theme/app_theme.dart';
 import 'package:privytools/core/theme/theme_controller.dart';
 import 'package:privytools/features/settings/settings_screen.dart';
+import 'package:privytools/features/word_to_pdf/android_html_pdf_renderer.dart';
 import 'package:privytools/features/word_to_pdf/convertapi_client.dart';
+import 'package:privytools/features/word_to_pdf/docx_html_builder.dart';
 import 'package:privytools/features/word_to_pdf/gotenberg_client.dart';
 import 'package:privytools/features/word_to_pdf/word_to_pdf_preferences.dart';
 import 'package:privytools/features/word_to_pdf/word_to_pdf_screen.dart';
@@ -227,6 +229,27 @@ class _FakeGotenbergClient implements GotenbergClient {
     if (errorToThrow != null) throw errorToThrow!;
     return responsePdfBytes ??
         Uint8List.fromList(utf8.encode('%PDF-1.4\n/Type /Page\n%%EOF'));
+  }
+}
+
+class _FakeHtmlToPdfRenderer implements HtmlToPdfRenderer {
+  String? lastHtml;
+  double? lastWidth;
+  double? lastHeight;
+  Uint8List? responsePdfBytes;
+  int callCount = 0;
+
+  @override
+  Future<Uint8List?> renderHtmlToPdf({
+    required String html,
+    required double pageWidthPt,
+    required double pageHeightPt,
+  }) async {
+    callCount++;
+    lastHtml = html;
+    lastWidth = pageWidthPt;
+    lastHeight = pageHeightPt;
+    return responsePdfBytes;
   }
 }
 
@@ -664,6 +687,97 @@ void main() {
       );
       expect(fakeGotenbergClient.lastBaseUrl, 'https://proxy.privytools.test');
       expect(fakeGotenbergClient.lastUseProxyRoute, isTrue);
+
+      // Cloudflare Worker URL automatically hides Gotenberg
+      final cfService = WordToPdfService(
+        fileService: fakeFileService,
+        convertApiClient: fakeConvertApiClient,
+        gotenbergClient: fakeGotenbergClient,
+        preferences: preferences,
+        defaultProxyUrlOverride: 'https://privytools-pdf.satriya.workers.dev',
+      );
+      expect(cfService.hasGotenbergConfigured, isFalse);
+      expect(cfService.hasDefaultConvertApiConfigured, isTrue);
+    });
+
+    test('DocxHtmlBuilder preserves merged tables (colspan/rowspan), shading, images, and Unicode', () {
+      final docxBytes = _buildDocxArchive(
+        relsXml:
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>'
+            '</Relationships>',
+        extraEntries: {'word/media/logo.png': _validPngBytes},
+        documentBodyXml:
+            '<w:p><w:r><w:t>Laporan — “PrivyTools” ✓</w:t></w:r></w:p>'
+            '<w:tbl>'
+            '<w:tr>'
+            '<w:tc><w:tcPr><w:gridSpan w:val="2"/><w:shd w:fill="E2E8F0"/></w:tcPr>'
+            '<w:p><w:r><w:t>Header Gabung</w:t></w:r></w:p></w:tc>'
+            '</w:tr>'
+            '<w:tr>'
+            '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'
+            '<w:p><w:r><w:t>Vertikal</w:t></w:r></w:p></w:tc>'
+            '<w:tc><w:p><w:r><w:t>Baris 1</w:t></w:r></w:p></w:tc>'
+            '</w:tr>'
+            '<w:tr>'
+            '<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>'
+            '<w:tc><w:p><w:r><w:t>Baris 2</w:t></w:r></w:p></w:tc>'
+            '</w:tr>'
+            '</w:tbl>'
+            '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="635000" cy="635000"/>'
+            '<a:graphic><a:graphicData><pic:pic><pic:blipFill>'
+            '<a:blip r:embed="rId1"/>'
+            '</pic:blipFill></pic:pic></a:graphicData></a:graphic>'
+            '</wp:inline></w:drawing></w:r></w:p>',
+      );
+
+      final htmlDoc = DocxHtmlBuilder.build(
+        docxBytes: docxBytes,
+        fallbackPageWidthPt: 595.28,
+        fallbackPageHeightPt: 841.89,
+      );
+
+      expect(htmlDoc.tableCount, 1);
+      expect(htmlDoc.renderedImageCount, 1);
+      expect(htmlDoc.html, contains('colspan="2"'));
+      expect(htmlDoc.html, contains('rowspan="2"'));
+      expect(htmlDoc.html, contains('background-color:#E2E8F0'));
+      expect(htmlDoc.html, contains('data:image/png;base64,'));
+      expect(htmlDoc.html, contains('Laporan — “PrivyTools” ✓'));
+    });
+
+    test('Local engine uses Android WebView HtmlToPdfRenderer when available', () async {
+      final fakeRenderer = _FakeHtmlToPdfRenderer()
+        ..responsePdfBytes = Uint8List.fromList(
+          utf8.encode('%PDF-1.4\n/Type /Page\n/Type /Page\n%%EOF'),
+        );
+      final webViewService = WordToPdfService(
+        fileService: fakeFileService,
+        convertApiClient: fakeConvertApiClient,
+        gotenbergClient: fakeGotenbergClient,
+        preferences: preferences,
+        htmlToPdfRenderer: fakeRenderer,
+      );
+      final docxBytes = _buildDocxArchive(
+        documentBodyXml: '<w:p><w:r><w:t>Android WebView PDF</w:t></w:r></w:p>',
+      );
+      final picked = PickedDocxData(
+        name: 'webview_doc.docx',
+        bytes: docxBytes,
+        sizeBytes: docxBytes.length,
+      );
+
+      final result = await webViewService.convertToPdf(
+        docx: picked,
+        engine: WordToPdfEngine.local,
+      );
+
+      expect(fakeRenderer.callCount, 1);
+      expect(fakeRenderer.lastHtml, contains('Android WebView PDF'));
+      expect(result.engineUsed, WordToPdfEngine.local);
+      expect(result.pageCount, 2);
+      expect(utf8.decode(result.outputBytes.sublist(0, 5)), '%PDF-');
     });
   });
 
