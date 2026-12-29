@@ -36,6 +36,10 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    // Still on Splash at ~2.3 seconds (5-second total splash duration).
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('by Satriya Febriyan'), findsOneWidget);
+
     await tester.pumpAndSettle();
     expect(find.text('Pilih alat yang Anda butuhkan'), findsOneWidget);
     expect(find.text('Semua Alat Utilitas'), findsOneWidget);

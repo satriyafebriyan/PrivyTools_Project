@@ -9,7 +9,7 @@ import '../../core/theme/app_colors.dart';
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
-    this.duration = const Duration(milliseconds: 1600),
+    this.duration = const Duration(seconds: 5),
     this.onCompleted,
   });
 
@@ -38,17 +38,17 @@ class _SplashScreenState extends State<SplashScreen>
 
     _fadeIn = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+      curve: const Interval(0.0, 0.18, curve: Curves.easeOut),
     );
     _scaleIn = Tween<double>(begin: 0.88, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.50, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.22, curve: Curves.easeOutBack),
       ),
     );
     _progress = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.10, 0.98, curve: Curves.easeInOutCubic),
+      curve: const Interval(0.06, 0.98, curve: Curves.easeInOutCubic),
     );
 
     _controller.addStatusListener((status) {

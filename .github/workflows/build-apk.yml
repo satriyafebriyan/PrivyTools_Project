@@ -1,0 +1,143 @@
+name: Build Release APK (PrivyTools)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag rilis opsional (contoh: v1.0.0). Isi jika ingin langsung membuat GitHub Release.'
+        required: false
+        default: ''
+      release_notes:
+        description: 'Catatan rilis singkat (opsional)'
+        required: false
+        default: 'Rilis APK PrivyTools terbaru.'
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build & Sign Android Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis & automated tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Configure Release Signing Keystore (from GitHub Secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/privytools-release.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=privytools-release.jks\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            echo "Release keystore configured from GitHub Secrets."
+          else
+            echo "::warning::GitHub Secrets keystore belum lengkap. APK akan ditandatangani dengan debug key sementara."
+          fi
+
+      - name: Prepare optional runtime env defines (from GitHub Secrets)
+        env:
+          CONVERTAPI_TOKEN: ${{ secrets.CONVERTAPI_TOKEN }}
+          CONVERTAPI_PROXY_URL: ${{ secrets.CONVERTAPI_PROXY_URL }}
+          CONVERTAPI_PROXY_KEY: ${{ secrets.CONVERTAPI_PROXY_KEY }}
+          GOTENBERG_URL: ${{ secrets.GOTENBERG_URL }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          keys = [
+              "CONVERTAPI_TOKEN",
+              "CONVERTAPI_PROXY_URL",
+              "CONVERTAPI_PROXY_KEY",
+              "GOTENBERG_URL",
+          ]
+          payload = {k: os.environ[k] for k in keys if os.environ.get(k, "").strip()}
+          with open("env.ci.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f)
+          print(f"Prepared env.ci.json with {len(payload)} configured key(s).")
+          PY
+
+      - name: Build Split-per-ABI Release APKs (arm64-v8a & armeabi-v7a)
+        run: flutter build apk --release --split-per-abi --dart-define-from-file=env.ci.json
+
+      - name: Build Universal Release APK
+        run: flutter build apk --release --dart-define-from-file=env.ci.json
+
+      - name: Package & rename output APKs
+        id: package_apks
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          mkdir -p release-apks
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-apks/PrivyTools-v${VERSION}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-apks/PrivyTools-v${VERSION}-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "release-apks/PrivyTools-v${VERSION}-universal.apk"
+          ls -lh release-apks
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Clean temporary secret files
+        if: always()
+        run: rm -f env.ci.json android/key.properties android/privytools-release.jks
+
+      - name: Upload APK Artifacts (downloadable from Actions tab)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrivyTools-APK-v${{ steps.package_apks.outputs.version }}
+          path: release-apks/*.apk
+          retention-days: 30
+
+      - name: Determine Release Tag
+        id: release_meta
+        env:
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG=""
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release (when tag is provided)
+        if: steps.release_meta.outputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: PrivyTools ${{ steps.release_meta.outputs.tag }}
+          body: |
+            ${{ github.event.inputs.release_notes || 'Rilis APK PrivyTools.' }}
+
+            ### Panduan Pilih File APK
+            - **PrivyTools-v${{ steps.package_apks.outputs.version }}-arm64-v8a.apk** *(Rekomendasi — paling ringan & cepat untuk hampir semua HP Android modern)*
+            - **PrivyTools-v${{ steps.package_apks.outputs.version }}-universal.apk** *(Cocok untuk semua jenis HP Android jika ragu)*
+          files: |
+            release-apks/*.apk

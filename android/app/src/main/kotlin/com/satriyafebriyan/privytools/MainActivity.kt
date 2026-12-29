@@ -1,4 +1,4 @@
-package com.example.privytools
+﻿package com.satriyafebriyan.privytools
 
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument

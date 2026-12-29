@@ -47,6 +47,12 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Local secrets / environment overrides
+# Local secrets / environment overrides & release signing keys
 .env*
 env.local.json
+android/key.properties
+*.jks
+*.keystore
+*.b64
+.tmp/
+
