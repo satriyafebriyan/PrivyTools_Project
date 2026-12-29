@@ -1,0 +1,22 @@
+# Menjalankan stack All-in-One secara lokal (identik dengan deploy 1-container di Render/Koyeb)
+services:
+  privytools-pdf:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${PROXY_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      CONVERTAPI_TOKEN: "${CONVERTAPI_TOKEN:-}"
+      PROXY_APP_KEY: "${PROXY_APP_KEY:-}"
+      CONVERTAPI_DAILY_LIMIT_PER_USER: "${CONVERTAPI_DAILY_LIMIT_PER_USER:-3}"
+      CONVERTAPI_GLOBAL_DAILY_LIMIT: "${CONVERTAPI_GLOBAL_DAILY_LIMIT:-25}"
+      CONVERTAPI_MAX_FILE_MB: "${CONVERTAPI_MAX_FILE_MB:-8}"
+      GOTENBERG_MAX_FILE_MB: "${GOTENBERG_MAX_FILE_MB:-8}"
+      GOTENBERG_MAX_CONCURRENCY: "${GOTENBERG_MAX_CONCURRENCY:-1}"
+      GOTENBERG_RATE_LIMIT_PER_MIN: "${GOTENBERG_RATE_LIMIT_PER_MIN:-12}"
+      QUOTA_TZ_OFFSET_HOURS: "${QUOTA_TZ_OFFSET_HOURS:-7}"
+      UPSTASH_REDIS_REST_URL: "${UPSTASH_REDIS_REST_URL:-}"
+      UPSTASH_REDIS_REST_TOKEN: "${UPSTASH_REDIS_REST_TOKEN:-}"

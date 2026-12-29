@@ -1,0 +1,17 @@
+FROM gotenberg/gotenberg:8
+
+USER root
+
+# Install Microsoft Word metric-compatible fonts (Carlito=Calibri, Caladea=Cambria,
+# Liberation=Arial/Times New Roman/Courier New) so LibreOffice pagination stays ~90-95% faithful.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    fonts-crosextra-carlito \
+    fonts-crosextra-caladea \
+    fonts-liberation \
+    fonts-dejavu-core \
+    fonts-noto-core \
+    && fc-cache -f -v \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+USER gotenberg

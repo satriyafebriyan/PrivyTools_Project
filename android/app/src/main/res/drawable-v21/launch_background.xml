@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native launch background matched to PrivyTools Light Mode canvas (#F6F8FC) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="#F6F8FC" />
+    </item>
+</layer-list>
